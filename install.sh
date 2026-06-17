@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # =============================================================================
-# install.sh — Source Code Anonymizer — one-shot setup script
+# install.sh — Tiny Code Anonymizer — one-shot setup script
 #
 # Installs:
 #   • Ollama inference server  (https://ollama.com)
-#   • qwen2.5-coder:7b-instruct-q4_K_M  (LLM used by plan.py)
+#   • qwen2.5-coder:7b-instruct-q2_K  (LLM used by plan.py)
 #   • Python 3 (via Homebrew on macOS, or system package manager on Linux)
 #   • Python dependencies  (openai>=1.0)
 #
@@ -189,13 +189,13 @@ else
 fi
 
 # ── Step 5: Pull the LLM ──────────────────────────────────────────────────────
-section "Step 5 — Download model  qwen2.5-coder:7b-instruct-q4_K_M"
+section "Step 5 — Download model  qwen2.5-coder:7b-instruct-q2_K"
 
-MODEL="qwen2.5-coder:7b-instruct-q4_K_M"
+MODEL="qwen2.5-coder:7b-instruct-q2_K"
 MODEL_SIZE="~4.7 GB"
 
 # Check if the model is already available
-if ollama list 2>/dev/null | grep -q "qwen2.5-coder:7b-instruct-q4_K_M"; then
+if ollama list 2>/dev/null | grep -q "qwen2.5-coder:7b-instruct-q2_K"; then
     ok "Model already downloaded: $MODEL"
 else
     info "Pulling $MODEL  (${MODEL_SIZE} — this may take several minutes)..."

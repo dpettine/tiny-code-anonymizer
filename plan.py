@@ -26,7 +26,7 @@ from typing import Dict, List, Optional, Tuple
 from openai import OpenAI
 
 # ── defaults ──────────────────────────────────────────────────────────────────
-DEFAULT_MODEL = "qwen2.5-coder:7b-instruct-q4_K_M"
+DEFAULT_MODEL = "qwen2.5-coder:7b-instruct-q2_K"
 DEFAULT_BASE_URL = "http://localhost:11434/v1/"
 DEFAULT_API_KEY = "ollama"
 DEFAULT_JOURNAL = "pii-journal.log"
@@ -359,8 +359,22 @@ def call_ollama(
     model: str,
     source: str,
     debug: bool = False,
+    num_ctx: int = 4096,
+    num_gpu: int = 99,
 ) -> str:
-    """Send source to the model and return the anonymized text."""
+    """Send source to the model and return the anonymized text.
+
+    ``num_ctx`` should be fixed across all calls in a run.  Changing it
+    between requests forces Ollama to flush and re-allocate the KV cache,
+    which adds latency.  4096 comfortably covers any single source file while
+    staying well below qwen's native 32 768 default (which wastes memory).
+
+    ``num_gpu=99`` is passed explicitly so Ollama always offloads all layers
+    to the GPU (Metal on Apple Silicon, CUDA on NVIDIA, ROCm on AMD).
+    On a 16 GB M3 with the q4_K_M quantisation the model fits entirely in
+    unified memory, so this is always a no-op — but it prevents degradation
+    if Ollama's heuristic ever decides to keep some layers on CPU.
+    """
     response = client.chat.completions.create(
         model=model,
         messages=[
@@ -370,11 +384,14 @@ def call_ollama(
         temperature=0,
         top_p=0.1,
         stream=False,
+        # Ollama-specific options forwarded through the OpenAI-compatible API.
+        # Silently ignored when talking to real OpenAI endpoints.
+        extra_body={"options": {"num_gpu": num_gpu, "num_ctx": num_ctx}},
     )
     content = response.choices[0].message.content or ""
     result = strip_markdown_fence(content)
     if debug:
-        print("\n[DEBUG] raw model response:\n" + "-" * 60)
+        print(f"\n[DEBUG] num_ctx={num_ctx}  raw model response:\n" + "-" * 60)
         print(result[:2000], "..." if len(result) > 2000 else "")
         print("-" * 60 + "\n")
     return result
@@ -421,6 +438,8 @@ def scan_file(
     src_file: Path,
     debug: bool = False,
     content: Optional[str] = None,
+    num_ctx: int = 4096,
+    num_gpu: int = 99,
 ) -> Optional[List[Tuple[int, str, str]]]:
     """
     Anonymize a source file via the model and diff to find PII rows.
@@ -438,7 +457,8 @@ def scan_file(
         return None
 
     try:
-        anonymized = call_ollama(client, model, original, debug=debug)
+        anonymized = call_ollama(client, model, original, debug=debug,
+                                 num_ctx=num_ctx, num_gpu=num_gpu)
     except Exception as exc:
         print(f"  [ollama error] {exc}", file=sys.stderr)
         return None
@@ -543,6 +563,27 @@ def main() -> int:
         ),
     )
     parser.add_argument(
+        "--num-ctx",
+        type=int,
+        default=4096,
+        metavar="N",
+        help=(
+            "Context window size passed to Ollama (num_ctx). "
+            "Default: 4096.  Keep this fixed across a run — changing it "
+            "between files forces a KV-cache flush and slows things down."
+        ),
+    )
+    parser.add_argument(
+        "--num-gpu",
+        type=int,
+        default=99,
+        metavar="N",
+        help=(
+            "Number of model layers to offload to GPU (num_gpu). "
+            "Default: 99 (all layers).  Set to 0 to force CPU-only mode."
+        ),
+    )
+    parser.add_argument(
         "--debug",
         action="store_true",
         help="Print raw model responses to stdout for diagnostics.",
@@ -583,6 +624,7 @@ def main() -> int:
         else:
             skipped += 1
 
+    ctx_label = str(args.num_ctx)
     print(f"Model   : {args.model}")
     print(f"Ext     : {ext}")
     print(f"Source  : {input_root}")
@@ -591,6 +633,8 @@ def main() -> int:
     print(f"Files   : {len(src_files)}  ({skipped} skipped by pre-filter, "
           f"{len(candidates)} to scan)")
     print(f"Workers : {args.workers}")
+    print(f"num_ctx : {ctx_label}")
+    print(f"num_gpu : {args.num_gpu}  (layers on GPU)")
     print()
 
     client = OpenAI(base_url=args.base_url, api_key=args.api_key)
@@ -607,7 +651,7 @@ def main() -> int:
         future_to_file = {
             executor.submit(
                 scan_file, client, args.model, src_file,
-                args.debug, content
+                args.debug, content, args.num_ctx, args.num_gpu
             ): src_file
             for src_file, content in candidates
         }

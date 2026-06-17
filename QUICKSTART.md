@@ -1,15 +1,15 @@
-# Source Code Anonymizer — Quick Start
+# Tiny Code Anonymizer — Quick Start
 
 ## 1. Install
 
 ```bash
-git clone https://gitlab.example.com/your-org/source-code-anonymizer.git
-cd source-code-anonymizer
+git clone https://github.com/dpettine/tiny-code-anonymizer.git
+cd tiny-code-anonymizer
 chmod +x install.sh && ./install.sh
 source .venv/bin/activate
 ```
 
-> Requires Python 3.9+ and ~6 GB free disk (LLM weights). On first run `install.sh` installs Ollama and pulls the model automatically.
+> Requires Python 3.9+ and ~4 GB free disk (LLM weights ≈ 3.0 GB). On first run `install.sh` installs Ollama and pulls the model automatically.
 
 ---
 
@@ -91,4 +91,4 @@ Tokens present in the journal but absent from the target files are listed at the
     └── rollback.log
 ```
 
-`pii-journal.log` and `pii-mapping.json` live in the `source_code_anonimizer/` project directory.
+`pii-journal.log` and `pii-mapping.json` live in the `tiny_code_anonimizer/` project directory.

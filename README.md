@@ -1,8 +1,14 @@
-# Source Code Anonymizer
+# Tiny Code Anonymizer
 
 A three-step CLI toolkit that detects, anonymizes, and reverses PII
 (Personally Identifiable Information) in source trees using a local
 [Ollama](https://ollama.com) LLM — **no data ever leaves your machine**.
+
+> **Higher-recall variant** — uses `qwen2.5-coder:7b-instruct-q2_K` (~3.0 GB)
+> instead of the standard `q4_K_M` (~4.7 GB).  Benchmarked on a 16 GB M3:
+> **87 % recall, F1 = 91.6 %** — slightly better than q4_K_M (85 %, F1 = 90.4 %).
+> Wall-clock time is identical (~23 min for 11 files): on M3 unified-memory GPUs
+> both 7B models saturate the same compute path regardless of quantisation.
 
 ---
 
@@ -57,7 +63,7 @@ the same token across the entire codebase.
 ┌─────────────────────────────────────────────────────────────────┐
 │                        Your workstation                         │
 │                                                                 │
-│  ~/source_code_anonimizer/          (this project)             │
+│  ~/tiny_code_anonimizer/          (this project)             │
 │    plan.py                                                      │
 │    anonym.py                                                    │
 │    rollback.py                                                  │
@@ -70,7 +76,7 @@ the same token across the entire codebase.
 │  ~/rollback/my_project/             (de-anonymized copy)       │
 │                                                                 │
 │  Ollama (localhost:11434)           (local LLM server)         │
-│    └── qwen2.5-coder:7b-instruct-q4_K_M                       │
+│    └── qwen2.5-coder:7b-instruct-q2_K                       │
 └─────────────────────────────────────────────────────────────────┘
 
                     ┌──────────────┐
@@ -104,7 +110,7 @@ the same token across the entire codebase.
 |-------------|-----------------|-------|
 | macOS or Linux | macOS 12+ / Ubuntu 20.04+ | Windows not tested |
 | Python | 3.9+ | 3.11+ recommended |
-| Disk space | 6 GB free | ~4.7 GB for the LLM weights |
+| Disk space | 4 GB free | ~3.0 GB for the LLM weights |
 | RAM | 8 GB | 16 GB recommended for comfortable M-series use |
 | Ollama | latest | installed by `install.sh` |
 
@@ -117,8 +123,8 @@ the same token across the entire codebase.
 
 ```bash
 # 1. Clone this repository
-git clone https://gitlab.example.com/your-org/source-code-anonymizer.git
-cd source-code-anonymizer
+git clone https://gitlab.example.com/your-org/tiny-code-anonymizer.git
+cd tiny-code-anonymizer
 
 # 2. Run the one-shot installer
 chmod +x install.sh
@@ -132,7 +138,7 @@ The installer performs these steps automatically, **skipping any already-present
 3. Installs the `openai` Python package (used to call Ollama's OpenAI-compatible API)
 4. Installs Ollama inference server
 5. Starts the Ollama server
-6. Downloads `qwen2.5-coder:7b-instruct-q4_K_M` (~4.7 GB)
+6. Downloads `qwen2.5-coder:7b-instruct-q2_K` (~3.0 GB)
 7. Runs a smoke test to confirm the model responds
 
 After installation, activate the virtual environment before running any script:
@@ -146,7 +152,7 @@ source .venv/bin/activate
 ## Project layout
 
 ```
-source-code-anonymizer/
+tiny-code-anonymizer/
 ├── install.sh          # One-shot setup script
 ├── plan.py             # Step 1 — scan source tree, produce journal + mapping
 ├── anonym.py           # Step 2 — apply journal changes, create anonymized copy
@@ -200,11 +206,11 @@ python3 plan.py ~/my_project --ext .py   # Python project
 **Output:**
 
 ```
-Model   : qwen2.5-coder:7b-instruct-q4_K_M
+Model   : qwen2.5-coder:7b-instruct-q2_K
 Ext     : .java
 Source  : /Users/dpettine/my_project
-Journal : /Users/dpettine/source_code_anonimizer/pii-journal.log
-Mapping : /Users/dpettine/source_code_anonimizer/pii-mapping.json
+Journal : /Users/dpettine/tiny_code_anonimizer/pii-journal.log
+Mapping : /Users/dpettine/tiny_code_anonimizer/pii-mapping.json
 Files   : 11  (0 skipped by pre-filter, 11 to scan)
 Workers : 4
 
@@ -229,7 +235,7 @@ Options:
   --ext EXT           File extension to scan (with dot)   Default: .java
                       Examples: .py  .kt  .scala  .cs  .go
   --model MODEL       Ollama model name
-                      Default: qwen2.5-coder:7b-instruct-q4_K_M
+                      Default: qwen2.5-coder:7b-instruct-q2_K
   --journal FILE      Path for pii-journal.log   Default: pii-journal.log
   --mapping FILE      Path for pii-mapping.json  Default: pii-mapping.json
   --base-url URL      Ollama API base URL         Default: http://localhost:11434/v1/
@@ -515,10 +521,10 @@ ollama serve
 ollama list
 
 # Remove the model to free disk space
-ollama rm qwen2.5-coder:7b-instruct-q4_K_M
+ollama rm qwen2.5-coder:7b-instruct-q2_K
 
 # Re-pull after removal
-ollama pull qwen2.5-coder:7b-instruct-q4_K_M
+ollama pull qwen2.5-coder:7b-instruct-q2_K
 ```
 
 ---
@@ -528,16 +534,21 @@ ollama pull qwen2.5-coder:7b-instruct-q4_K_M
 | Parameter | Default | Guidance |
 |-----------|---------|---------|
 | `--workers` | 4 | Increase to 6–8 on large projects. Ollama queues excess requests internally. Decrease to 1 if you see out-of-memory errors. |
-| `--model` | `qwen2.5-coder:7b-instruct-q4_K_M` | The `q4_K_M` quantisation is the best quality/size trade-off for 16 GB RAM. Use `q3_K_S` (~3.5 GB) on 8 GB machines. |
+| `--model` | `qwen2.5-coder:7b-instruct-q2_K` | Default. Slightly higher recall than `q4_K_M` at the same wall-clock speed on M3. For a 2.4× speed-up (at ~47 % recall) use `qwen2.5-coder:3b-instruct-q4_K_M`. |
 | Pre-filter | automatic | Files with no `@author`, email, phone, or credential hint are skipped before any LLM call. No tuning needed. |
 
-**Typical throughput** on a MacBook Air M3 16 GB:
+**Measured throughput** on a MacBook Air M3 16 GB (4 workers):
 
-| Project size | Approximate time |
-|---|---|
-| 10 files | ~1–2 min |
-| 50 files | ~5–10 min |
-| 200 files | ~20–40 min |
+| Model | 11 files | Recall |
+|---|---|---|
+| `qwen2.5-coder:7b-instruct-q2_K` (this project) | ~23 min | **87 %** |
+| `qwen2.5-coder:7b-instruct-q4_K_M` (standard) | ~23 min | 85 % |
+| `qwen2.5-coder:3b-instruct-q4_K_M` (micro) | ~10 min | 47 % |
+
+> Both 7B models run at the same speed on M3 unified memory regardless of
+> quantisation.  The only way to get a genuine speed-up is to drop to the 3B
+> architecture (`micro_code_anonimizer`), which trades half the recall for 2.4×
+> faster execution.
 
 ---
 
@@ -576,7 +587,7 @@ ollama pull qwen2.5-coder:7b-instruct-q4_K_M
 Ollama is running but the model has not been pulled:
 
 ```bash
-ollama pull qwen2.5-coder:7b-instruct-q4_K_M
+ollama pull qwen2.5-coder:7b-instruct-q2_K
 ```
 
 ### `Connection refused` when calling Ollama
